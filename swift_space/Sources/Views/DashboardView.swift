@@ -98,8 +98,14 @@ struct DashboardView: View {
     }
 
     private func load() async {
-        do { state = .loaded(try await app.service.dashboard()) }
-        catch { state = .failed(error.localizedDescription) }
+        do {
+            let d = try await app.service.dashboard()
+            state = .loaded(d)
+            // Test-Hooks für Simulator-Screenshots
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-showPlates"), editPlates == nil { editPlates = d.garage_contracts?.first }
+            if args.contains("-showCard"), card == nil { card = CardRequest(contracts: d.garage_contracts ?? []) }
+        } catch { state = .failed(error.localizedDescription) }
     }
 
     private func openPortal(_ path: String) { webURL = .init(url: AppState.portalURL.appending(path: path)) }
@@ -146,6 +152,19 @@ struct ContractRow: View {
     let contract: GarageContract
     var onEditPlates: (() -> Void)?
     var onShowCode: (() -> Void)?
+
+    @ViewBuilder private var actions: some View {
+        if let onShowCode, contract.qr_src != nil {
+            Button(action: onShowCode) {
+                Label("Zugangscode", systemImage: "qrcode").font(.subheadline).lineLimit(1).frame(maxWidth: .infinity)
+            }
+        }
+        if let onEditPlates {
+            Button(action: onEditPlates) {
+                Label("Kennzeichen", systemImage: "car.2").font(.subheadline).lineLimit(1).frame(maxWidth: .infinity)
+            }
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -168,18 +187,15 @@ struct ContractRow: View {
                     HStack { ForEach(plates) { PlateBadge(plate: $0) } }
                 }
             }
-            if let onShowCode, contract.qr_src != nil {
-                Button { onShowCode() } label: {
-                    Label("Zugangscode (QR)", systemImage: "qrcode").font(.subheadline)
+            if onShowCode != nil || onEditPlates != nil {
+                // Zwei gleich breite Aktionen; bei sehr großer Schrift untereinander
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { actions }
+                    VStack(spacing: 8) { actions }
                 }
-                .buttonStyle(.borderless)
-            }
-            if let onEditPlates {
-                Button { onEditPlates() } label: {
-                    Label("Kennzeichen verwalten", systemImage: "car.2")
-                        .font(.subheadline)
-                }
-                .buttonStyle(.borderless)
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .padding(.top, 4)
             }
             if let ref = contract.reference {
                 Text("Referenz: \(ref)").font(.caption2.monospaced()).foregroundStyle(.secondary)
