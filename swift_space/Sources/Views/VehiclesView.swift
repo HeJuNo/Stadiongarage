@@ -6,6 +6,7 @@ struct VehiclesView: View {
     @State private var editing: Vehicle?
     @State private var adding = false
     @State private var error: String?
+    @State private var toDelete: Vehicle?
 
     var body: some View {
         NavigationStack {
@@ -35,7 +36,7 @@ struct VehiclesView: View {
                         }
                         .padding(.vertical, 4)
                         .swipeActions {
-                            Button("Löschen", role: .destructive) { Task { await delete(v) } }
+                            Button("Löschen", role: .destructive) { toDelete = v }
                             Button("Bearbeiten") { editing = v }.tint(.blue)
                         }
                     }
@@ -45,6 +46,12 @@ struct VehiclesView: View {
             }
             .navigationTitle("Fahrzeuge")
             .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+            .confirmationDialog("Kennzeichen löschen?", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
+                                titleVisibility: .visible, presenting: toDelete) { v in
+                Button("\(v.plate.display) löschen", role: .destructive) { Task { await delete(v) } }
+            } message: { _ in
+                Text("Das Kennzeichen wird aus Ihrem Konto sowie allen Verträgen und Pay-per-Use entfernt.")
+            }
             .sheet(item: $editing) { v in EditVehicleSheet(vehicle: v) { await load() } }
             .sheet(isPresented: $adding) { AddVehicleSheet { await load() } }
         }
@@ -110,14 +117,12 @@ struct AddVehicleSheet: View {
     @State private var number = ""
     @State private var error: String?
 
-    private let countries = [("A", "Österreich"), ("D", "Deutschland"), ("SLO", "Slowenien"), ("H", "Ungarn"),
-                             ("I", "Italien"), ("CZ", "Tschechien"), ("SK", "Slowakei"), ("HR", "Kroatien"), ("CH", "Schweiz")]
 
     var body: some View {
         NavigationStack {
             Form {
                 Picker("Land", selection: $country) {
-                    ForEach(countries, id: \.0) { Text("\($0.1) (\($0.0))").tag($0.0) }
+                    ForEach(PlateEntry.countries, id: \.0) { Text("\($0.1) (\($0.0))").tag($0.0) }
                 }
                 Section {
                     TextField("Bezirk (z. B. G)", text: $district)
@@ -140,11 +145,7 @@ struct AddVehicleSheet: View {
         }
     }
 
-    private var plateString: String {
-        let d = district.uppercased().filter { $0.isLetter || $0.isNumber }
-        let n = number.uppercased().filter { $0.isLetter || $0.isNumber }
-        return d.isEmpty ? n : "\(d):\(n)"
-    }
+    private var plateString: String { PlateEntry.plateString(district: district, number: number) }
 
     private func add() async {
         do {

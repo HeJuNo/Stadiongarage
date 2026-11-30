@@ -25,6 +25,8 @@ protocol PortalService: Sendable {
     func updateCustomer(_ c: Customer) async throws
     func accessCardPNG() async throws -> Data
     func terminateContract(id: String, end: Date) async throws
+    func contractEditData(id: String) async throws -> ContractEditData
+    func updateContractPlates(id: String, plates: [LicensePlate]) async throws
 }
 
 // MARK: - Live
@@ -127,5 +129,14 @@ struct LivePortalService: PortalService {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         try await api.send("PUT", "/api/backoffice/v2/garage_contract/\(id)/terminate/", body: ["end": f.string(from: end)])
+    }
+
+    func contractEditData(id: String) async throws -> ContractEditData {
+        try await api.get("/api/backoffice/v2/customer_portal/contract/\(id)/update/")
+    }
+
+    func updateContractPlates(id: String, plates: [LicensePlate]) async throws {
+        let list = plates.map { ["license_plate": $0.license_plate, "license_plate_country": $0.license_plate_country] }
+        try await api.send("PUT", "/api/backoffice/v2/customer_portal/contract/\(id)/license_plates/", body: ["license_plates": list])
     }
 }

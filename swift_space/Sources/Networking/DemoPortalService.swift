@@ -11,6 +11,7 @@ actor DemoPortalService: PortalService {
     ]
     private var descriptions: [String: String] = ["1": "Familienauto"]
     private var contractEnd: Date?
+    private var contractPlateIDs: Set<String> = ["A-G:DEMO1", "A-GU:PARK7"]
     private var customerData = Customer(email: "demo@example.at", first_name: "Max", last_name: "Mustermann",
                                         address: "Ivica-Osim-Platz 1", zip_code: "8041", city: "Graz", country: "AT",
                                         business: false, company_name: nil, uid: nil, phonenumber: "+43 660 1234567")
@@ -27,14 +28,19 @@ actor DemoPortalService: PortalService {
 
     private func d(_ s: String) -> Date { APIDate.parse(s) ?? .now }
 
-    func dashboard() async throws -> DashboardData {
-        try await Task.sleep(for: .milliseconds(300))
-        let contract = GarageContract(
+    private func demoContract() -> GarageContract {
+        GarageContract(
             id: "c1", name: "Dauerparker", bookable: "public",
             garage: GarageRef(name: "Stadiongarage", street: "Ivica-Osim-Platz", number: "1", zip_code: "8041", city: "Graz"),
-            group_limit: 2, license_plates: plates, price: Money(amount: 100),
+            group_limit: 2, license_plates: plates.filter { contractPlateIDs.contains($0.id) }, price: Money(amount: 100),
             next_price: nil, reference: "SG-2026-00417", withdrawable: false,
-            start: d("2026-01-01"), end: contractEnd, minimum_duration_months: nil, notice_period_months: 0)
+            start: d("2026-01-01"), end: contractEnd, minimum_duration_months: nil, notice_period_months: 0,
+            qr_src: QRCode.png(for: "DEMO-CONTRACT-SG-2026-00417").map { "data:image/png;base64," + $0.base64EncodedString() })
+    }
+
+    func dashboard() async throws -> DashboardData {
+        try await Task.sleep(for: .milliseconds(300))
+        let contract = demoContract()
         let session = ParkingSession(
             id: "s1", garage_name: "Stadiongarage", price: Money(amount: Decimal(string: "4.40")!),
             duration_in_seconds: 2 * 3600 + 14 * 60, start_time: Date.now.addingTimeInterval(-(2 * 3600 + 14 * 60)),
@@ -61,7 +67,10 @@ actor DemoPortalService: PortalService {
     }
 
     func deleteVehicle(id: String) async throws {
-        if let i = Int(id), plates.indices.contains(i - 1) { plates.remove(at: i - 1) }
+        if let i = Int(id), plates.indices.contains(i - 1) {
+            contractPlateIDs.remove(plates[i - 1].id)
+            plates.remove(at: i - 1)
+        }
     }
 
     func updateVehicleDescription(id: String, description: String) async throws { descriptions[id] = description }
@@ -102,4 +111,15 @@ actor DemoPortalService: PortalService {
     }
 
     func terminateContract(id: String, end: Date) async throws { contractEnd = end }
+
+    func contractEditData(id: String) async throws -> ContractEditData {
+        ContractEditData(garage_contract: demoContract(), license_plates: plates)
+    }
+
+    func updateContractPlates(id: String, plates newPlates: [LicensePlate]) async throws {
+        for p in newPlates where !plates.contains(where: { $0.id == p.id }) {
+            var n = p; n.pay_per_use_enabled = false; plates.append(n)
+        }
+        contractPlateIDs = Set(newPlates.map(\.id))
+    }
 }

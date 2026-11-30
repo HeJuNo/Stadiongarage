@@ -166,6 +166,14 @@ struct GarageContract: Codable, Hashable, Identifiable {
     var end: Date?
     var minimum_duration_months: Int?
     var notice_period_months: Int?
+    /// Zugangscode des Vertrags als `data:image/png;base64,…` (oder URL)
+    var qr_src: String?
+}
+
+/// Antwort von `customer_portal/contract/<id>/update/`: der Vertrag plus alle Kennzeichen des Kunden.
+struct ContractEditData: Codable {
+    var garage_contract: GarageContract
+    var license_plates: [LicensePlate]?
 }
 
 struct ContractRequest: Codable, Hashable, Identifiable {

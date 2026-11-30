@@ -5,6 +5,8 @@ struct DashboardView: View {
     @State private var state: Loadable<DashboardData> = .loading
     @State private var showCard = false
     @State private var terminate: GarageContract?
+    @State private var editPlates: GarageContract?
+    @State private var cardContracts: [GarageContract]?
     @State private var webURL: IdentifiableURL?
 
     var body: some View {
@@ -12,7 +14,7 @@ struct DashboardView: View {
             LoadableView(state: state, retry: load) { d in
                 List {
                     Section {
-                        Button { showCard = true } label: {
+                        Button { cardContracts = d.garage_contracts ?? []; showCard = true } label: {
                             Label("Zutrittskarte (QR-Code)", systemImage: "qrcode")
                                 .font(.headline)
                         }
@@ -44,7 +46,8 @@ struct DashboardView: View {
                         let contracts = d.garage_contracts ?? []
                         if contracts.isEmpty { Text("Keine aktiven Verträge").foregroundStyle(.secondary) }
                         ForEach(contracts) { c in
-                            ContractRow(contract: c)
+                            ContractRow(contract: c, onEditPlates: { editPlates = c },
+                                        onShowCode: { cardContracts = [c]; showCard = true })
                                 .swipeActions {
                                     if c.end == nil {
                                         Button("Kündigen", role: .destructive) { terminate = c }
@@ -84,7 +87,8 @@ struct DashboardView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Übersicht")
-            .sheet(isPresented: $showCard) { AccessCardView() }
+            .sheet(isPresented: $showCard) { AccessCardView(contracts: cardContracts ?? []) }
+            .sheet(item: $editPlates) { c in ContractPlatesSheet(contract: c) { await load() } }
             .sheet(item: $terminate) { c in TerminateSheet(contract: c) { await load() } }
             .sheet(item: $webURL) { SafariView(url: $0.url).ignoresSafeArea() }
         }
@@ -138,6 +142,8 @@ struct SessionRow: View {
 
 struct ContractRow: View {
     let contract: GarageContract
+    var onEditPlates: (() -> Void)?
+    var onShowCode: (() -> Void)?
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -159,6 +165,19 @@ struct ContractRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack { ForEach(plates) { PlateBadge(plate: $0) } }
                 }
+            }
+            if let onShowCode, contract.qr_src != nil {
+                Button { onShowCode() } label: {
+                    Label("Zugangscode (QR)", systemImage: "qrcode").font(.subheadline)
+                }
+                .buttonStyle(.borderless)
+            }
+            if let onEditPlates {
+                Button { onEditPlates() } label: {
+                    Label("Kennzeichen verwalten", systemImage: "car.2")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.borderless)
             }
             if let ref = contract.reference {
                 Text("Referenz: \(ref)").font(.caption2.monospaced()).foregroundStyle(.secondary)
@@ -207,27 +226,41 @@ struct TerminateSheet: View {
     }
 }
 
+/// Zeigt den Zugangscode. Primär die QR-Codes der Verträge (`qr_src` im Dashboard);
+/// nur wenn keiner vorhanden ist, wird die Tür-Öffner-Karte des Kontos geladen.
 struct AccessCardView: View {
+    let contracts: [GarageContract]
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var state: Loadable<UIImage> = .loading
+    @State private var state: Loadable<[(title: String, image: UIImage)]> = .loading
+    @State private var oldBrightness: CGFloat = UIScreen.main.brightness
 
     var body: some View {
         NavigationStack {
-            LoadableView(state: state, retry: load) { img in
-                VStack(spacing: 20) {
-                    Image(uiImage: img)
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .padding()
-                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        .padding(.horizontal, 32)
-                    Text("Halten Sie den Code an den Scanner bei Ein- oder Ausfahrt bzw. an der Fußgängertür.")
-                        .multilineTextAlignment(.center)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
+            LoadableView(state: state, retry: load) { cards in
+                ScrollView {
+                    VStack(spacing: 28) {
+                        ForEach(cards.indices, id: \.self) { i in
+                            VStack(spacing: 10) {
+                                if cards.count > 1 || !cards[i].title.isEmpty {
+                                    Text(cards[i].title).font(.headline)
+                                }
+                                Image(uiImage: cards[i].image)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .padding()
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                                    .padding(.horizontal, 32)
+                            }
+                        }
+                        Text("Halten Sie den Code an den Scanner bei Ein- oder Ausfahrt bzw. an der Fußgängertür.")
+                            .multilineTextAlignment(.center)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                    }
+                    .padding(.vertical)
                 }
             }
             .navigationTitle("Zutrittskarte")
@@ -235,18 +268,36 @@ struct AccessCardView: View {
             .toolbar { Button("Fertig") { dismiss() } }
         }
         .task { await load() }
-        .onAppear { UIScreen.main.brightness = 1 }
+        .onAppear { oldBrightness = UIScreen.main.brightness; UIScreen.main.brightness = 1 }
+        .onDisappear { UIScreen.main.brightness = oldBrightness }
     }
 
     private func load() async {
+        var cards: [(title: String, image: UIImage)] = []
+        for c in contracts {
+            if let src = c.qr_src, let img = await Self.image(from: src) {
+                cards.append((c.name.map { n in [n, c.garage?.name].compactMap { $0 }.joined(separator: " · ") } ?? "", img))
+            }
+        }
+        if !cards.isEmpty { state = .loaded(cards); return }
         do {
             let data = try await app.service.accessCardPNG()
-            if let img = UIImage(data: data) { state = .loaded(img) }
+            if let img = UIImage(data: data) { state = .loaded([("", img)]) }
             else { state = .failed("Kein QR-Code verfügbar.") }
         } catch let e as APIError where e.statusCode == 403 || e.statusCode == 404 {
-            state = .failed("Für Ihr Konto ist keine Zutrittskarte freigeschaltet.")
+            state = .failed("Für Ihre Verträge ist kein Zugangscode hinterlegt.")
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+
+    /// `data:image/png;base64,…` oder http(s)-URL
+    private static func image(from src: String) async -> UIImage? {
+        if src.hasPrefix("data:"), let comma = src.firstIndex(of: ",") {
+            let b64 = String(src[src.index(after: comma)...])
+            return Data(base64Encoded: b64, options: .ignoreUnknownCharacters).flatMap(UIImage.init(data:))
+        }
+        guard let url = URL(string: src, relativeTo: APIClient.baseURL) else { return nil }
+        return (try? await URLSession.shared.data(from: url)).flatMap { UIImage(data: $0.0) }
     }
 }
