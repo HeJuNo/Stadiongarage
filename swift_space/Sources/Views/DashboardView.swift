@@ -15,10 +15,13 @@ struct DashboardView: View {
         NavigationStack {
             LoadableView(state: state, retry: load) { d in
                 List {
-                    Section {
-                        Button { card = CardRequest(contracts: d.garage_contracts ?? []) } label: {
-                            Label("Zutrittskarte (QR-Code)", systemImage: "qrcode")
-                                .font(.headline)
+                    // Sammel-Button nur sinnvoll, wenn mehrere Verträge einen Code haben
+                    if (d.garage_contracts ?? []).filter({ $0.qr_src != nil }).count > 1 {
+                        Section {
+                            Button { card = CardRequest(contracts: d.garage_contracts ?? []) } label: {
+                                Label("Alle Zugangscodes", systemImage: "qrcode")
+                                    .font(.headline)
+                            }
                         }
                     }
 
