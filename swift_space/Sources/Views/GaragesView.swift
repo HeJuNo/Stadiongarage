@@ -16,10 +16,14 @@ struct GaragesView: View {
                         ForEach(garages) { g in
                             if let loc = g.location {
                                 Annotation(g.name, coordinate: .init(latitude: loc.latitude, longitude: loc.longitude)) {
-                                    Image(systemName: "parkingsign.circle.fill")
-                                        .font(.title)
-                                        .foregroundStyle(.white, Color.accentColor)
-                                        .onTapGesture { selected = g }
+                                    Button { selected = g } label: {
+                                        Image(systemName: "parkingsign.circle.fill")
+                                            .font(.title)
+                                            .foregroundStyle(.white, Color.accentColor)
+                                            .frame(minWidth: 44, minHeight: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .accessibilityLabel("\(g.name), Details anzeigen")
                                 }
                             }
                         }
@@ -81,15 +85,10 @@ struct ProductRow: View {
             if let d = template.description, !d.isEmpty {
                 Text(d).font(.subheadline).foregroundStyle(.secondary)
             }
-            HStack(spacing: 12) {
-                if let m = template.min_contract_period, m > 0 {
-                    Label("Mindestlaufzeit \(m) Mon.", systemImage: "calendar")
-                }
-                Label((template.termination_period ?? 0) == 0 ? "Monatlich kündbar"
-                      : "Kündigungsfrist \(template.termination_period!) Mon.", systemImage: "arrow.uturn.left")
-                if template.approval_required == true {
-                    Label("Mit Freigabe", systemImage: "checkmark.seal")
-                }
+            // Bricht bei großer Schrift auf mehrere Zeilen um statt abgeschnitten zu werden
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { facts }
+                VStack(alignment: .leading, spacing: 4) { facts }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -101,6 +100,19 @@ struct ProductRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+extension ProductRow {
+    @ViewBuilder var facts: some View {
+        if let m = template.min_contract_period, m > 0 {
+            Label("Mindestlaufzeit \(m) Mon.", systemImage: "calendar")
+        }
+        Label((template.termination_period ?? 0) == 0 ? "Monatlich kündbar"
+              : "Kündigungsfrist \(template.termination_period!) Mon.", systemImage: "arrow.uturn.left")
+        if template.approval_required == true {
+            Label("Mit Freigabe", systemImage: "checkmark.seal")
+        }
     }
 }
 

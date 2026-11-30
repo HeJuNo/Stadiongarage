@@ -84,11 +84,20 @@ struct InvoiceRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let c = invoice.costs { Text(c.formatted).font(.subheadline) }
                 Text(invoice.statusText).font(.caption2.bold())
-                    .foregroundStyle(invoice.status == "open" ? .orange : .green)
+                    .foregroundStyle(statusColor)
             }
             if invoice.pdf_url != nil {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
+        }
+    }
+
+    private var statusColor: Color {
+        switch invoice.status {
+        case "cleared": .green
+        case "open": .orange
+        case "uncollectible": .red
+        default: .secondary
         }
     }
 

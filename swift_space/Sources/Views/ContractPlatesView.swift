@@ -31,6 +31,7 @@ struct ContractPlatesSheet: View {
     @State private var toDelete: LicensePlate?
     @State private var busy = false
     @State private var error: String?
+    @State private var savedTick = 0
 
     private var limit: Int? { contract.group_limit }
     private var limitReached: Bool { limit.map { active.count >= $0 } ?? false }
@@ -57,6 +58,8 @@ struct ContractPlatesSheet: View {
             }
         }
         .task { await load() }
+        .sensoryFeedback(.success, trigger: savedTick)
+        .sensoryFeedback(.warning, trigger: error)
     }
 
     private var form: some View {
@@ -67,7 +70,7 @@ struct ContractPlatesSheet: View {
                     HStack {
                         PlateBadge(plate: p)
                         Spacer()
-                        Toggle("Aktiv", isOn: Binding(
+                        Toggle("Berechtigt: \(p.display)", isOn: Binding(
                             get: { on },
                             set: { v in if v { active.insert(p.id) } else { active.remove(p.id) } }))
                         .labelsHidden()
@@ -75,7 +78,7 @@ struct ContractPlatesSheet: View {
                     }
                     .swipeActions {
                         if vehicleIDs[p.id] != nil {
-                            Button("Löschen", role: .destructive) { toDelete = p }
+                            Button(role: .destructive) { toDelete = p } label: { Label("Löschen", systemImage: "trash") }
                         }
                     }
                 }
@@ -112,8 +115,9 @@ struct ContractPlatesSheet: View {
                 }
             }
 
-            if let error { Section { Text(error).foregroundStyle(.red) } }
+            if let error { Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red) } }
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func load() async {
@@ -148,6 +152,7 @@ struct ContractPlatesSheet: View {
         busy = true; defer { busy = false }
         do {
             try await app.service.updateContractPlates(id: contract.id, plates: allPlates.filter { active.contains($0.id) })
+            savedTick += 1
             await done(); dismiss()
         } catch { self.error = error.localizedDescription }
     }

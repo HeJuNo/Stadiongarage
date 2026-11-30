@@ -76,12 +76,14 @@ func durationText(_ seconds: Int) -> String {
 /// Kennzeichen-Optik
 struct PlateBadge: View {
     let plate: LicensePlate
+    @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 26
+    @ScaledMetric(relativeTo: .caption2) private var flagWidth: CGFloat = 20
     var body: some View {
         HStack(spacing: 0) {
             Text(plate.license_plate_country)
                 .font(.caption2.bold())
                 .foregroundStyle(.white)
-                .frame(width: 20)
+                .frame(width: flagWidth)
                 .frame(maxHeight: .infinity)
                 .background(Color.blue)
             Text(plate.display)
@@ -89,7 +91,9 @@ struct PlateBadge: View {
                 .padding(.horizontal, 8)
         }
         .fixedSize()
-        .frame(height: 26)
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Kennzeichen \(plate.display), Land \(plate.license_plate_country)")
         .background(Color.white)
         .foregroundStyle(.black)
         .clipShape(RoundedRectangle(cornerRadius: 4))

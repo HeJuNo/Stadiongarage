@@ -36,8 +36,12 @@ struct VehiclesView: View {
                         }
                         .padding(.vertical, 4)
                         .swipeActions {
-                            Button("Löschen", role: .destructive) { toDelete = v }
-                            Button("Bearbeiten") { editing = v }.tint(.blue)
+                            Button(role: .destructive) { toDelete = v } label: { Label("Löschen", systemImage: "trash") }
+                            Button { editing = v } label: { Label("Bearbeiten", systemImage: "pencil") }.tint(.blue)
+                        }
+                        .contextMenu {
+                            Button { editing = v } label: { Label("Beschreibung bearbeiten", systemImage: "pencil") }
+                            Button(role: .destructive) { toDelete = v } label: { Label("Löschen", systemImage: "trash") }
                         }
                     }
                     if let error { Text(error).foregroundStyle(.red) }
@@ -45,7 +49,10 @@ struct VehiclesView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Fahrzeuge")
-            .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+            .toolbar {
+                Button { adding = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Kennzeichen hinzufügen")
+            }
             .confirmationDialog("Kennzeichen löschen?", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
                                 titleVisibility: .visible, presenting: toDelete) { v in
                 Button("\(v.plate.display) löschen", role: .destructive) { Task { await delete(v) } }
