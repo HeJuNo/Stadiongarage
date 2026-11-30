@@ -1,12 +1,14 @@
 import SwiftUI
+import WebKit
+
+struct CardRequest: Identifiable { let id = UUID(); let contracts: [GarageContract] }
 
 struct DashboardView: View {
     @Environment(AppState.self) private var app
     @State private var state: Loadable<DashboardData> = .loading
-    @State private var showCard = false
     @State private var terminate: GarageContract?
     @State private var editPlates: GarageContract?
-    @State private var cardContracts: [GarageContract]?
+    @State private var card: CardRequest?
     @State private var webURL: IdentifiableURL?
 
     var body: some View {
@@ -14,7 +16,7 @@ struct DashboardView: View {
             LoadableView(state: state, retry: load) { d in
                 List {
                     Section {
-                        Button { cardContracts = d.garage_contracts ?? []; showCard = true } label: {
+                        Button { card = CardRequest(contracts: d.garage_contracts ?? []) } label: {
                             Label("Zutrittskarte (QR-Code)", systemImage: "qrcode")
                                 .font(.headline)
                         }
@@ -47,7 +49,7 @@ struct DashboardView: View {
                         if contracts.isEmpty { Text("Keine aktiven Verträge").foregroundStyle(.secondary) }
                         ForEach(contracts) { c in
                             ContractRow(contract: c, onEditPlates: { editPlates = c },
-                                        onShowCode: { cardContracts = [c]; showCard = true })
+                                        onShowCode: { card = CardRequest(contracts: [c]) })
                                 .swipeActions {
                                     if c.end == nil {
                                         Button("Kündigen", role: .destructive) { terminate = c }
@@ -87,7 +89,7 @@ struct DashboardView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Übersicht")
-            .sheet(isPresented: $showCard) { AccessCardView(contracts: cardContracts ?? []) }
+            .sheet(item: $card) { AccessCardView(contracts: $0.contracts) }
             .sheet(item: $editPlates) { c in ContractPlatesSheet(contract: c) { await load() } }
             .sheet(item: $terminate) { c in TerminateSheet(contract: c) { await load() } }
             .sheet(item: $webURL) { SafariView(url: $0.url).ignoresSafeArea() }
@@ -229,10 +231,13 @@ struct TerminateSheet: View {
 /// Zeigt den Zugangscode. Primär die QR-Codes der Verträge (`qr_src` im Dashboard);
 /// nur wenn keiner vorhanden ist, wird die Tür-Öffner-Karte des Kontos geladen.
 struct AccessCardView: View {
+    enum Code { case image(UIImage), svg(String) }
+    struct Card: Identifiable { let id = UUID(); let title: String; let code: Code }
+
     let contracts: [GarageContract]
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var state: Loadable<[(title: String, image: UIImage)]> = .loading
+    @State private var state: Loadable<[Card]> = .loading
     @State private var oldBrightness: CGFloat = UIScreen.main.brightness
 
     var body: some View {
@@ -240,18 +245,21 @@ struct AccessCardView: View {
             LoadableView(state: state, retry: load) { cards in
                 ScrollView {
                     VStack(spacing: 28) {
-                        ForEach(cards.indices, id: \.self) { i in
+                        ForEach(cards) { card in
                             VStack(spacing: 10) {
-                                if cards.count > 1 || !cards[i].title.isEmpty {
-                                    Text(cards[i].title).font(.headline)
+                                if cards.count > 1 || !card.title.isEmpty { Text(card.title).font(.headline) }
+                                Group {
+                                    switch card.code {
+                                    case .image(let img):
+                                        Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
+                                    case .svg(let html):
+                                        SVGWebView(html: html)
+                                    }
                                 }
-                                Image(uiImage: cards[i].image)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .padding()
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                                    .padding(.horizontal, 32)
+                                .aspectRatio(1, contentMode: .fit)
+                                .padding()
+                                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                                .padding(.horizontal, 32)
                             }
                         }
                         Text("Halten Sie den Code an den Scanner bei Ein- oder Ausfahrt bzw. an der Fußgängertür.")
@@ -273,31 +281,67 @@ struct AccessCardView: View {
     }
 
     private func load() async {
-        var cards: [(title: String, image: UIImage)] = []
+        var cards: [Card] = []
+        var problems: [String] = []
         for c in contracts {
-            if let src = c.qr_src, let img = await Self.image(from: src) {
-                cards.append((c.name.map { n in [n, c.garage?.name].compactMap { $0 }.joined(separator: " · ") } ?? "", img))
-            }
+            guard let src = c.qr_src, !src.isEmpty else { continue }
+            let title = [c.name, c.garage?.name].compactMap { $0 }.joined(separator: " · ")
+            if let code = await decode(src) { cards.append(Card(title: title, code: code)) }
+            else { problems.append("Format nicht lesbar: \(src.prefix(48))…") }
         }
         if !cards.isEmpty { state = .loaded(cards); return }
+        if !problems.isEmpty { state = .failed(problems.joined(separator: "\n")); return }
+
         do {
             let data = try await app.service.accessCardPNG()
-            if let img = UIImage(data: data) { state = .loaded([("", img)]) }
+            if let img = UIImage(data: data) { state = .loaded([Card(title: "", code: .image(img))]) }
             else { state = .failed("Kein QR-Code verfügbar.") }
         } catch let e as APIError where e.statusCode == 403 || e.statusCode == 404 {
-            state = .failed("Für Ihre Verträge ist kein Zugangscode hinterlegt.")
+            let n = contracts.count
+            state = .failed(n == 0 ? "Keine Verträge vorhanden."
+                                   : "Der Server liefert für \(n == 1 ? "den Vertrag" : "die \(n) Verträge") keinen Zugangscode (Feld qr_src fehlt).")
         } catch {
             state = .failed(error.localizedDescription)
         }
     }
 
-    /// `data:image/png;base64,…` oder http(s)-URL
-    private static func image(from src: String) async -> UIImage? {
+    /// `data:image/…;base64,…`, `data:image/svg+xml,…`, reines Base64 oder (ggf. relative) URL – URLs mit Token geladen.
+    private func decode(_ raw: String) async -> Code? {
+        let src = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var data: Data?
+        var mime = "image/png"
         if src.hasPrefix("data:"), let comma = src.firstIndex(of: ",") {
-            let b64 = String(src[src.index(after: comma)...])
-            return Data(base64Encoded: b64, options: .ignoreUnknownCharacters).flatMap(UIImage.init(data:))
+            let head = String(src[src.startIndex..<comma])
+            let body = String(src[src.index(after: comma)...])
+            mime = head.dropFirst(5).split(separator: ";").first.map(String.init) ?? "image/png"
+            data = head.contains("base64")
+                ? Data(base64Encoded: body, options: .ignoreUnknownCharacters)
+                : body.removingPercentEncoding.map { Data($0.utf8) }
+        } else if src.hasPrefix("<svg") {
+            data = Data(src.utf8); mime = "image/svg+xml"
+        } else if src.hasPrefix("/") || src.hasPrefix("http") {
+            data = try? await app.service.fetchData(path: src)
+        } else {
+            data = Data(base64Encoded: src, options: .ignoreUnknownCharacters)
         }
-        guard let url = URL(string: src, relativeTo: APIClient.baseURL) else { return nil }
-        return (try? await URLSession.shared.data(from: url)).flatMap { UIImage(data: $0.0) }
+        guard let data else { return nil }
+        if mime.contains("svg") || String(data: data.prefix(200), encoding: .utf8)?.contains("<svg") == true,
+           let text = String(data: data, encoding: .utf8) { return .svg(text) }
+        return UIImage(data: data).map { .image($0) }
+    }
+}
+
+struct SVGWebView: UIViewRepresentable {
+    let html: String
+    func makeUIView(context: Context) -> WKWebView {
+        let v = WKWebView()
+        v.isOpaque = false; v.backgroundColor = .clear; v.scrollView.isScrollEnabled = false
+        return v
+    }
+    func updateUIView(_ v: WKWebView, context: Context) {
+        let page = "<html><head><meta name=viewport content='width=device-width,initial-scale=1'></head>"
+            + "<body style='margin:0;display:flex;align-items:center;justify-content:center'>"
+            + "<div style='width:100%'>\(html)</div><style>svg{width:100%;height:auto}</style></body></html>"
+        v.loadHTMLString(page, baseURL: nil)
     }
 }

@@ -24,6 +24,8 @@ protocol PortalService: Sendable {
     func customer() async throws -> Customer
     func updateCustomer(_ c: Customer) async throws
     func accessCardPNG() async throws -> Data
+    /// Lädt eine (relative oder absolute) URL des Portals mit Session-Token.
+    func fetchData(path: String) async throws -> Data
     func terminateContract(id: String, end: Date) async throws
     func contractEditData(id: String) async throws -> ContractEditData
     func updateContractPlates(id: String, plates: [LicensePlate]) async throws
@@ -123,6 +125,8 @@ struct LivePortalService: PortalService {
     func accessCardPNG() async throws -> Data {
         try await api.send("GET", "/api/backoffice/v2/customer_portal/door_opener_qr_code/")
     }
+
+    func fetchData(path: String) async throws -> Data { try await api.send("GET", path) }
 
     func terminateContract(id: String, end: Date) async throws {
         let f = DateFormatter()

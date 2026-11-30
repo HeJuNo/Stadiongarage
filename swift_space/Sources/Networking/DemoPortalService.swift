@@ -110,6 +110,8 @@ actor DemoPortalService: PortalService {
         QRCode.png(for: "DEMO-STADIONGARAGE-ACCESS-0417") ?? Data()
     }
 
+    func fetchData(path: String) async throws -> Data { Data() }
+
     func terminateContract(id: String, end: Date) async throws { contractEnd = end }
 
     func contractEditData(id: String) async throws -> ContractEditData {
