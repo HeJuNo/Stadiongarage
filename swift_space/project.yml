@@ -14,6 +14,9 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
+    scheme:
+      testTargets:
+        - StadiongarageUITests
     settings:
       base:
         # Overridden by fastlane (com.<TEAMID>.Stadiongarage) for signed builds.
@@ -34,3 +37,17 @@ targets:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+  StadiongarageUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - UITests
+    dependencies:
+      - target: Stadiongarage
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: at.stadiongarage.portal.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: Stadiongarage

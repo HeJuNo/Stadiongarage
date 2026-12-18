@@ -49,6 +49,7 @@ struct VehiclesView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Fahrzeuge")
+            .accessCardToolbar()
             .toolbar {
                 Button { adding = true } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Kennzeichen hinzufügen")

@@ -34,7 +34,6 @@ struct ContractPlatesSheet: View {
     @State private var savedTick = 0
 
     private var limit: Int? { contract.group_limit }
-    private var limitReached: Bool { limit.map { active.count >= $0 } ?? false }
 
     var body: some View {
         NavigationStack {
@@ -74,7 +73,6 @@ struct ContractPlatesSheet: View {
                             get: { on },
                             set: { v in if v { active.insert(p.id) } else { active.remove(p.id) } }))
                         .labelsHidden()
-                        .disabled(!on && limitReached)
                     }
                     .swipeActions {
                         if vehicleIDs[p.id] != nil {
@@ -144,7 +142,7 @@ struct ContractPlatesSheet: View {
             error = "Dieses Kennzeichen ist bereits vorhanden."; return
         }
         allPlates.append(p)
-        if !limitReached { active.insert(p.id) }
+        active.insert(p.id)
         error = nil; adding = false; district = ""; number = ""
     }
 

@@ -49,6 +49,7 @@ struct BillingView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Rechnungen")
+            .accessCardToolbar()
             .sheet(item: $webURL) { SafariView(url: $0.url).ignoresSafeArea() }
         }
         .task { await load() }

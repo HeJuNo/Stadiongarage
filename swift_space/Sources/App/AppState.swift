@@ -12,6 +12,8 @@ final class AppState {
     var isLoggedIn = false
     var isCheckingSession = true
     var provider: ProviderData?
+    /// Verträge mit QR-Zugangscode („Dauerkarte“) für den Zugriff oben links in den Tabs.
+    var accessContracts: [GarageContract] = []
 
     init() {
         let live = LivePortalService(api: api)
@@ -28,6 +30,13 @@ final class AppState {
         }
         isLoggedIn = await service.hasSession()
         isCheckingSession = false
+        if isLoggedIn { await refreshAccessContracts() }
+    }
+
+    func refreshAccessContracts() async {
+        guard isLoggedIn else { accessContracts = []; return }
+        guard let d = try? await service.dashboard() else { return }
+        accessContracts = (d.garage_contracts ?? []).filter { !($0.qr_src ?? "").isEmpty }
     }
 
     func setDemoMode(_ on: Bool) async {
@@ -37,12 +46,17 @@ final class AppState {
         isDemo = on
         service = on ? DemoPortalService(live: live) : live
         isLoggedIn = false
+        accessContracts = []
     }
 
-    func didLogin() { isLoggedIn = true }
+    func didLogin() {
+        isLoggedIn = true
+        Task { await refreshAccessContracts() }
+    }
 
     func logout() async {
         await service.logout()
         isLoggedIn = false
+        accessContracts = []
     }
 }

@@ -51,6 +51,7 @@ struct GaragesView: View {
             }
             .navigationTitle("Parkprodukte")
             .navigationBarTitleDisplayMode(.inline)
+            .accessCardToolbar()
             .sheet(item: $selected) { g in GarageDetailSheet(garage: g) }
             .sheet(item: $webURL) { SafariView(url: $0.url).ignoresSafeArea() }
         }

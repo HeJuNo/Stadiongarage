@@ -102,7 +102,8 @@ Basis-URL: `https://stadiongarage.arivo.app`.
 ### Wichtige Details
 - **Kennzeichen-Format:** `Bezirk:Nummer`, z. B. `G:121YK`; das Land als Kürzel (`A`, `D`, …).
 - **Neue Kennzeichen** für einen Vertrag werden nicht separat angelegt, sondern mit der Liste im `PUT …/license_plates/`
-  mitgeschickt. Maximal `group_limit` Kennzeichen sind aktiv (Stellplätze).
+  mitgeschickt. `group_limit` ist die Anzahl der Stellplätze; die Zahl der aktiven Kennzeichen wird nicht hart begrenzt
+  (Live-Verträge können mehr aktive Kennzeichen als `group_limit` haben).
 - **Kennzeichen löschen** (`DELETE customer/license_plate/{id}/`) entfernt es aus dem ganzen Konto, auch aus anderen Verträgen und Pay-per-Use.
 - **QR-Zugangscode:** Der Code steht pro Vertrag im Feld `qr_src` der `dashboard_data` (Base64-Data-URI eines PNG).
   Der Endpunkt `customer_portal/door_opener_qr_code/` ist beim Betreiber per Feature-Flag (`door_opener_qr_code: false`)

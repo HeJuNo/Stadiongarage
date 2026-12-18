@@ -66,6 +66,7 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Konto")
+            .accessCardToolbar()
             .sheet(isPresented: $editing) {
                 if let c = customer { EditCustomerSheet(customer: c) { customer = $0 } }
             }

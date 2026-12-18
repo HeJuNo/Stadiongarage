@@ -92,6 +92,7 @@ struct DashboardView: View {
                 .refreshable { await load() }
             }
             .navigationTitle("Übersicht")
+            .accessCardToolbar()
             .sheet(item: $card) { AccessCardView(contracts: $0.contracts) }
             .sheet(item: $editPlates) { c in ContractPlatesSheet(contract: c) { await load() } }
             .sheet(item: $terminate) { c in TerminateSheet(contract: c) { await load() } }
@@ -104,6 +105,7 @@ struct DashboardView: View {
         do {
             let d = try await app.service.dashboard()
             state = .loaded(d)
+            app.accessContracts = (d.garage_contracts ?? []).filter { !($0.qr_src ?? "").isEmpty }
             // Test-Hooks für Simulator-Screenshots
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-showPlates"), editPlates == nil { editPlates = d.garage_contracts?.first }
