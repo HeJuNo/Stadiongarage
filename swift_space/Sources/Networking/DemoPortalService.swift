@@ -45,6 +45,10 @@ actor DemoPortalService: PortalService {
             id: "s1", garage_name: "Stadiongarage", price: Money(amount: Decimal(string: "4.40")!),
             duration_in_seconds: 2 * 3600 + 14 * 60, start_time: Date.now.addingTimeInterval(-(2 * 3600 + 14 * 60)),
             license_plate: plates.first, type: "ppu")
+        let contractSession = ParkingSession(
+            id: "s2", garage_name: "Stadiongarage - Merkur Arena", price: Money(amount: 0),
+            duration_in_seconds: 9 * 3600 + 5 * 60, start_time: Date.now.addingTimeInterval(-(9 * 3600 + 5 * 60)),
+            license_plate: plates.last, type: "contract")
         let request = ContractRequest(
             id: "r1", status: "waiting_list", name: "P+R Werktags",
             garage: contract.garage, group_limit: 1, license_plates: [plates[0]], start: d("2027-01-01"),
@@ -52,7 +56,7 @@ actor DemoPortalService: PortalService {
         return DashboardData(
             payment_method: PaymentMethod(method_type: "card", card_summary: "4242", brand: "visa"),
             open_costs: [Money(amount: Decimal(string: "12.80")!)],
-            garage_contracts: [contract], open_parking_sessions: [session],
+            garage_contracts: [contract], open_parking_sessions: [session, contractSession],
             pay_per_use_license_plates: plates, pay_per_use_garage_count: 1,
             contract_requests: [request])
     }

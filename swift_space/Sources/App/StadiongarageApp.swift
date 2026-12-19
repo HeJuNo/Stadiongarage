@@ -1,4 +1,5 @@
 import SwiftUI
+import BackgroundTasks
 
 @main
 struct StadiongarageApp: App {
@@ -10,11 +11,15 @@ struct StadiongarageApp: App {
                 .environment(app)
                 .task { await app.bootstrap() }
         }
+        .backgroundTask(.appRefresh(ParkingSessionLogStore.backgroundTaskID)) {
+            await app.handleBackgroundRefresh()
+        }
     }
 }
 
 struct RootView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab = ProcessInfo.processInfo.arguments.contains("-tabDashboard") ? 1 : 0
 
     var body: some View {
@@ -34,6 +39,13 @@ struct RootView: View {
             AccountView()
                 .tabItem { Label("Konto", systemImage: "person.crop.circle") }
                 .tag(4)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await app.syncParkingSessions() }
+            } else if phase == .background {
+                app.scheduleParkingBackgroundRefresh()
+            }
         }
     }
 }

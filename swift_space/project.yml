@@ -37,6 +37,8 @@ targets:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [at.stadiongarage.portal.refresh]
   StadiongarageUITests:
     type: bundle.ui-testing
     platform: iOS

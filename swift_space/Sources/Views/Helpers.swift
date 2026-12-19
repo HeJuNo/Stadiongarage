@@ -73,6 +73,17 @@ func durationText(_ seconds: Int) -> String {
     return h > 0 ? "\(h) h \(m) min" : "\(m) min"
 }
 
+func parkingTypeText(_ type: String?) -> String? {
+    switch type {
+    case "contract": "Parken mit Dauerparkvertrag"
+    case "ppu", "pay_per_use": "Parken nach Zeit"
+    case "reservation": "Reservierung"
+    default: type
+    }
+}
+
+func parkingTypeColor(_ type: String?) -> Color { type == "contract" ? .green : .accentColor }
+
 /// Kennzeichen-Optik
 struct PlateBadge: View {
     let plate: LicensePlate

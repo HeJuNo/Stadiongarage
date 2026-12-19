@@ -42,8 +42,20 @@ struct DashboardView: View {
                     }
 
                     if let sessions = d.open_parking_sessions, !sessions.isEmpty {
-                        Section("Aktuell geparkt") {
-                            ForEach(sessions) { s in SessionRow(session: s) }
+                        Section {
+                            RunningParkingSessions(sessions: sessions)
+                        }
+                    }
+
+                    Section {
+                        NavigationLink { ParkingSessionsLogView() } label: {
+                            HStack {
+                                Label("Alle Parkvorgänge", systemImage: "list.bullet.rectangle")
+                                Spacer()
+                                if !app.parkingLog.isEmpty {
+                                    Text("\(app.parkingLog.count)").foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
 
@@ -105,7 +117,7 @@ struct DashboardView: View {
         do {
             let d = try await app.service.dashboard()
             state = .loaded(d)
-            app.accessContracts = (d.garage_contracts ?? []).filter { !($0.qr_src ?? "").isEmpty }
+            await app.syncParkingSessions(dashboard: d)
             // Test-Hooks für Simulator-Screenshots
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-showPlates"), editPlates == nil { editPlates = d.garage_contracts?.first }
@@ -125,30 +137,99 @@ func paymentText(_ pm: PaymentMethod) -> String {
     return pm.method_type == "sepa" ? "SEPA-Lastschrift" : (pm.method_type ?? "Hinterlegt")
 }
 
+/// Übersicht der laufenden Parkvorgänge wie im Web-Portal: Anzahl, Durchblättern bei mehreren
+/// Vorgängen und Details (Kennzeichen, Parkart, Einfahrt, Kosten, mitlaufende Dauer).
+struct RunningParkingSessions: View {
+    let sessions: [ParkingSession]
+    @State private var index = 0
+
+    private var current: ParkingSession { sessions[min(index, sessions.count - 1)] }
+    private var title: String {
+        sessions.count == 1 ? "Laufender Parkvorgang" : "\(sessions.count) laufende Parkvorgänge"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 4) {
+                Text(title).font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                if sessions.count > 1 {
+                    HStack(spacing: 0) {
+                        Button { index = max(0, index - 1) } label: {
+                            Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                        }
+                        .disabled(index == 0)
+                        .accessibilityLabel("Vorheriger Parkvorgang")
+                        Text("\(index + 1) / \(sessions.count)")
+                            .font(.footnote.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Button { index = min(sessions.count - 1, index + 1) } label: {
+                            Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                        }
+                        .disabled(index == sessions.count - 1)
+                        .accessibilityLabel("Nächster Parkvorgang")
+                    }
+                    .font(.body.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .padding(.vertical, -11)
+                }
+            }
+            SessionRow(session: current)
+        }
+        .onChange(of: sessions.count) { _, count in
+            if index >= count { index = max(0, count - 1) }
+        }
+    }
+}
+
 struct SessionRow: View {
     let session: ParkingSession
+
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 6) {
-                if let p = session.license_plate { PlateBadge(plate: p) }
-                Text(session.garage_name ?? "").font(.subheadline)
-                if let s = session.start_time {
-                    Text("Seit \(s.dateTimeDE)").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                if let p = session.price { Text(p.formatted).font(.headline) }
-                if let start = session.start_time {
-                    // Live mitlaufende Dauer
-                    TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                        Text(durationText(Int(ctx.date.timeIntervalSince(start))))
-                            .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "parkingsign.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.white, parkingTypeColor(session.type))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.garage_name ?? "Parkvorgang").font(.headline)
+                    if let typeText = parkingTypeText(session.type) {
+                        Text(typeText).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                Text(session.type == "contract" ? "Vertrag" : "Pay-per-Use")
-                    .font(.caption2).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if let p = session.price { Text(p.formatted).font(.headline) }
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                        duration
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
+            Divider()
+            HStack(alignment: .center, spacing: 12) {
+                if let p = session.license_plate { PlateBadge(plate: p) }
+                Spacer(minLength: 8)
+                if let start = session.start_time {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Einfahrt").font(.caption).foregroundStyle(.secondary)
+                        Text(start.dateTimeDE).font(.subheadline)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var duration: some View {
+        if let start = session.start_time {
+            // Live mitlaufende Dauer
+            TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                Text(durationText(Int(ctx.date.timeIntervalSince(start))))
+            }
+        } else if let seconds = session.duration_in_seconds {
+            Text(durationText(seconds))
         }
     }
 }

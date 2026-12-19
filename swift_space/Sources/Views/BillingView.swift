@@ -56,8 +56,11 @@ struct BillingView: View {
     }
 
     private func load() async {
-        do { state = .loaded(try await app.service.billing()) }
-        catch { state = .failed(error.localizedDescription) }
+        do {
+            let b = try await app.service.billing()
+            state = .loaded(b)
+            await app.syncParkingSessions(billing: b)
+        } catch { state = .failed(error.localizedDescription) }
     }
 
     private func open(_ inv: Invoice) {
